@@ -31,6 +31,12 @@ def verify_pair(conn, folio_id: int) -> bool:
 
 
 def commit_folio(conn, report: dict, operator_name: str) -> int:
+    # drumcan-10 正式录包册硬锁：即便上游判定被绕过，册页写入前再拦一次。
+    # 与 log_folio 的 CHECK(remote=0 OR payload_len=0) 构成双保险。
+    _remote_flag = bool((report.get("remote") or {}).get("remote"))
+    _payload_len = int((report.get("dlc") or {}).get("actual_len") or 0)
+    if _remote_flag and _payload_len > 0:
+        raise RuntimeError("drumcan-10 硬锁：远程请求夹带载荷，禁止写入正式录包册")
     ms = peek_next(conn)
     wall = wall_now()
     wire = report.get("wire") or {}

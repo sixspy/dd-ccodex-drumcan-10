@@ -27,3 +27,8 @@ class FeedIn(BaseModel):
     crc_hex: str | None = None
     raw_dyn_bits: str | None = None
     fd: bool = True
+
+
+class PromoteIn(BaseModel):
+    # drumcan-10 乙路径：升册动作本身就是“摘掉远程位”，调用方须显式确认。
+    clear_remote: bool = True

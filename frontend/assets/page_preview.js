@@ -18,6 +18,7 @@ window.DrumPages.PreviewPage = {
       would: "",
       message: "",
       busy: false,
+      sample: null,
     };
   },
   computed: {
@@ -28,6 +29,17 @@ window.DrumPages.PreviewPage = {
     cuts: function () {
       return (this.report && this.report.cut_watch) || [];
     },
+    rtr: function () {
+      return (this.report && this.report.rtr_guard) || null;
+    },
+    verdictTone: function () {
+      if (this.would === "folio") return "go";
+      if (this.would === "retry") return "retry";
+      if (this.would === "scrap") {
+        return this.rtr && this.rtr.pose_block ? "block" : "reject";
+      }
+      return "idle";
+    },
   },
   watch: {
     active: function (value) {
@@ -36,7 +48,20 @@ window.DrumPages.PreviewPage = {
       if (draft && !this.raw) this.raw = JSON.stringify(JSON.parse(draft), null, 2);
     },
   },
+  mounted: function () {
+    this.loadSample();
+  },
   methods: {
+    async loadSample() {
+      const result = await window.DrumApi("/api/drumcan10/sample", {}, this.token);
+      if (result.status === 200 && result.data && result.data.sample) {
+        this.sample = result.data.sample;
+        if (!this.raw) this.raw = JSON.stringify(this.sample.request, null, 2);
+      }
+    },
+    fillSample() {
+      if (this.sample) this.raw = JSON.stringify(this.sample.request, null, 2);
+    },
     async decode() {
       this.busy = true;
       this.message = "";
@@ -56,6 +81,7 @@ window.DrumPages.PreviewPage = {
       if (result.status !== 200) {
         this.message = (result.data && result.data.message) || "预览失败";
         this.report = null;
+        this.would = "";
         return;
       }
       this.report = result.data.report;
@@ -66,16 +92,36 @@ window.DrumPages.PreviewPage = {
     <section class="preview">
       <h2>帧解码预览</h2>
       <p>预览只解释这一帧，不写正式册，也不进废帧匣。</p>
+      <div class="filters">
+        <button class="line" type="button" @click="fillSample">载入 DC-RTR-10 样本（远程位+载荷）</button>
+      </div>
       <textarea v-model="raw" class="mono" style="width:100%; min-height:140px"></textarea>
       <div class="row-actions">
         <button class="solid" type="button" @click="decode" :disabled="busy">解码</button>
       </div>
       <p v-if="message" class="banner bad">{{ message }}</p>
+
+      <div v-if="report" class="preview-verdict" :class="'tone-' + verdictTone">
+        <span class="lamp-dot">●</span>
+        <div>
+          <strong>处置预判：{{ would }}</strong>
+          <span v-if="rtr && rtr.pose_block">　请求位校验面：RTR={{ rtr.rrs }}，payload_len={{ rtr.payload_len }} → 远程帧冒充数据，判定 {{ rtr.decision }}（路径 {{ rtr.path }} 乙口径）</span>
+          <span v-else-if="rtr">　请求位校验：RTR={{ rtr.rrs }}，payload_len={{ rtr.payload_len }}，decision={{ rtr.decision }}</span>
+        </div>
+      </div>
+
       <div v-if="report" class="grid-2" style="margin-top:14px">
         <article class="card">
           <h3>处置</h3>
           <p>若落库将是 {{ would }} 。原因 {{ report.reasons.length ? report.reasons.map(item => item.text).join("；") : "没有" }}</p>
           <p>干净：{{ report.clean ? "是" : "否" }}　电控：{{ report.ecu_name || "未填" }}</p>
+        </article>
+        <article class="card" v-if="rtr">
+          <h3>请求位校验（drumcan-10）</h3>
+          <p class="mono">remote={{ rtr.remote }} rrs={{ rtr.rrs }} fd={{ rtr.fd }} payload_len={{ rtr.payload_len }}</p>
+          <p class="mono">impersonation={{ rtr.impersonation }} pose_block={{ rtr.pose_block }} blocked={{ rtr.blocked }}</p>
+          <p class="mono">reason_codes=[{{ (rtr.reason_codes || []).join(", ") }}] budget={{ rtr.budget_ms }}ms</p>
+          <p>{{ rtr.rule }}</p>
         </article>
         <article class="card">
           <h3>仲裁</h3>
@@ -114,7 +160,10 @@ window.DrumPages.PreviewPage = {
             <tr v-for="cut in cuts" :key="cut.cut">
               <td>{{ cut.cut }}</td>
               <td>{{ cut.title }}</td>
-              <td class="mono">{{ cut.armed ? "武装" : "未武装" }}</td>
+              <td class="mono">
+                {{ cut.armed ? "武装" : "旁观" }}
+                <span v-if="cut.cut === 10">｜冒充={{ cut.observation.impersonation ? "是" : "否" }}，按数据计数={{ cut.observation.would_count_as_data ? "是" : "否" }}（正式判定已在主链路强制拦截）</span>
+              </td>
             </tr>
           </tbody>
         </table>

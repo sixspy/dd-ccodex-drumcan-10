@@ -45,7 +45,7 @@ def ingest(conn, body: dict, operator_name: str, persist: bool) -> dict:
             "report": _slim(report, False),
         }
     if report["disposition"] != "folio":
-        scrap_id = write_scrap(conn, report, operator_name)
+        scrap_id = write_scrap(conn, report, operator_name, body)
         return {
             "ok": True,
             "disposition": "scrap",

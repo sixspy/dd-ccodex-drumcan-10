@@ -35,3 +35,17 @@ python scripts/count_loc.py
 ## 技术栈
 
 FastAPI、Vue 3、SQLite。单服务容器，端口 15311。
+
+## drumcan-10 口径（远程帧冒充数据）
+
+台架样本 `DC-RTR-10`（远程位拉高且夹带 8 字节载荷）按**乙路径**处置：
+违规请求整笔进废帧匣并标记 `rtr_pose`（正式册零增、留可核查记录）；
+摘掉远程位并通过完整重判后，经 `POST /api/scrap/{id}/promote` 单次升册，
+并发由 `scrap_promotion` 领取表保证只归档一次。口径唯一事实源为
+`backend/drumcan/canfd/rtr_guard.py`，策略见 `GET /api/drumcan10/policy`。
+
+验收：`pytest tests/test_drumcan_10_rtr.py`、
+`python scripts/bench_drumcan10.py`（驳回耗时预算 100ms）、
+`python scripts/verify_drumcan10.py --base-url http://127.0.0.1:15320`。
+完整报告与日志见 `docs/drumcan-10-验收报告.md` 与 `docs/drumcan-10/`。
+页面入口为五页工作台：帧投喂、解码预览、正式录包册、废帧匣、总线负载。

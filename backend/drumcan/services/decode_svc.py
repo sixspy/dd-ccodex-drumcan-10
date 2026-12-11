@@ -16,6 +16,7 @@ from drumcan.canfd.esi import esi_against_registry, esi_meaning
 from drumcan.canfd.explain import hints_for
 from drumcan.canfd.layout import build_fields
 from drumcan.canfd.reasons import pack
+from drumcan.canfd.rtr_guard import evaluate as rtr_evaluate
 from drumcan.canfd.remote_frame import verdict as remote_verdict
 from drumcan.canfd.sequence import classify, in_range
 from drumcan.canfd.stuff import StuffError, audit_dynamic, destuff_dynamic
@@ -103,9 +104,13 @@ def judge(conn, body: dict) -> dict:
         bag.add("data_short")
 
     remote_view = remote_verdict(fd, remote, actual_len if payload is not None else 0)
-    if remote_view["fd_remote"]:
+    # drumcan-10：请求位校验面的唯一判定源（纯函数），原因码仍走统一原因册。
+    rtr_guard = rtr_evaluate(remote, actual_len if payload is not None else 0, fd)
+    for code in rtr_guard["reason_codes"]:
+        bag.add(code)
+    if remote_view["fd_remote"] and "fd_remote" not in bag.codes():
         bag.add("fd_remote")
-    if remote_view["impersonation"]:
+    if remote_view["impersonation"] and "remote_pose" not in bag.codes():
         bag.add("remote_pose")
 
     brs = normalize_bit(body.get("brs"))
@@ -312,6 +317,7 @@ def judge(conn, body: dict) -> dict:
             "confinement": ecu["confinement"] if ecu else None,
         },
         "remote": remote_view,
+        "rtr_guard": rtr_guard,
         "timing": timing_view,
         "wire": wire,
         "filter_hits": [hit["label"] for hit in hits],
